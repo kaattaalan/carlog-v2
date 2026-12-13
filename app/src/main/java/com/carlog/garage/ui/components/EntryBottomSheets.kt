@@ -1,5 +1,6 @@
 package com.carlog.garage.ui.components
 
+import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
@@ -10,20 +11,26 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.CalendarMonth
+import androidx.compose.material.icons.filled.CheckCircleOutline
 import androidx.compose.material.icons.filled.DeleteOutline
+import androidx.compose.material.icons.filled.ErrorOutline
 import androidx.compose.material.icons.filled.LocalGasStation
+import androidx.compose.material.icons.filled.PhotoCamera
 import androidx.compose.material.icons.filled.Speed
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
+import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.DatePicker
 import androidx.compose.material3.DatePickerDialog
 import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.FilledTonalIconButton
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
@@ -40,6 +47,7 @@ import androidx.compose.material3.TextButton
 import androidx.compose.material3.rememberDatePickerState
 import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateOf
@@ -48,9 +56,11 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.input.KeyboardCapitalization
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
+import com.carlog.garage.data.remote.FuelFormDraft
 import com.carlog.garage.domain.analytics.MaintenanceEvaluator
 import com.carlog.garage.domain.model.ExpenseCategoryPreset
 import com.carlog.garage.domain.model.ExpenseEntry
@@ -59,8 +69,11 @@ import com.carlog.garage.domain.model.MaintenanceSchedule
 import com.carlog.garage.domain.model.MaintenanceTaskType
 import com.carlog.garage.domain.model.RepeatTimeUnit
 import com.carlog.garage.domain.model.VehicleProfile
+import com.carlog.garage.ui.state.FuelScanMode
+import com.carlog.garage.ui.state.FuelScanSessionState
 import com.carlog.garage.ui.theme.TelemetryTextStyles
 import com.carlog.garage.ui.util.Formatters
+import com.example.R
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -68,33 +81,102 @@ fun FuelEntrySheet(
     existing: FuelEntry?,
     latestOdometer: Double?,
     profile: VehicleProfile,
+    scanSession: FuelScanSessionState,
+    onOpenCamera: (FuelFormDraft) -> Unit,
+    onSyncDraft: (FuelFormDraft) -> Unit,
     onDismiss: () -> Unit,
     onSave: (FuelEntry) -> Unit,
     onDelete: ((String) -> Unit)? = null
 ) {
     val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
+    val initialSessionDraft = if (scanSession.active && scanSession.mode == FuelScanMode.POPUP_REVIEW) {
+        scanSession.draft
+    } else {
+        null
+    }
+
     var odometerText by remember(existing) {
-        mutableStateOf(existing?.odometer?.let { formatEditableNumber(it) }.orEmpty())
+        mutableStateOf(
+            initialSessionDraft?.odometerText
+                ?: existing?.odometer?.let { formatEditableNumber(it) }.orEmpty()
+        )
     }
     var fuelText by remember(existing) {
-        mutableStateOf(existing?.fuelAdded?.let { formatEditableNumber(it) }.orEmpty())
+        mutableStateOf(
+            initialSessionDraft?.fuelText
+                ?: existing?.fuelAdded?.let { formatEditableNumber(it) }.orEmpty()
+        )
     }
     var priceText by remember(existing) {
-        mutableStateOf(existing?.pricePaid?.let { formatEditableNumber(it) }.orEmpty())
+        mutableStateOf(
+            initialSessionDraft?.priceText
+                ?: existing?.pricePaid?.let { formatEditableNumber(it) }.orEmpty()
+        )
     }
-    var notesText by remember(existing) { mutableStateOf(existing?.notes.orEmpty()) }
-    var fullTank by remember(existing) { mutableStateOf(existing?.fullTank ?: true) }
+    var notesText by remember(existing) {
+        mutableStateOf(initialSessionDraft?.notesText ?: existing?.notes.orEmpty())
+    }
+    var fullTank by remember(existing) {
+        mutableStateOf(initialSessionDraft?.fullTank ?: existing?.fullTank ?: true)
+    }
     var loggedAtMillis by remember(existing) {
-        mutableLongStateOf(existing?.loggedAtMillis ?: System.currentTimeMillis())
+        mutableLongStateOf(
+            initialSessionDraft?.loggedAtMillis
+                ?: existing?.loggedAtMillis
+                ?: System.currentTimeMillis()
+        )
+    }
+    var dateCustomizedByUser by remember(existing) {
+        mutableStateOf(initialSessionDraft?.dateCustomizedByUser ?: (existing != null))
     }
     var showDatePicker by remember { mutableStateOf(false) }
     var validationError by remember { mutableStateOf<String?>(null) }
+
+    fun currentDraft(): FuelFormDraft = FuelFormDraft(
+        odometerText = odometerText,
+        fuelText = fuelText,
+        priceText = priceText,
+        notesText = notesText,
+        fullTank = fullTank,
+        loggedAtMillis = loggedAtMillis,
+        dateCustomizedByUser = dateCustomizedByUser
+    )
+
+    // Live-apply values returned by background multi-shot scans into empty popup fields
+    LaunchedEffect(scanSession.draft, scanSession.completedCount) {
+        if (scanSession.active && scanSession.mode == FuelScanMode.POPUP_REVIEW) {
+            val scanned = scanSession.draft
+            if (odometerText.isBlank() && scanned.odometerText.isNotBlank()) {
+                odometerText = scanned.odometerText
+                validationError = null
+            }
+            if (fuelText.isBlank() && scanned.fuelText.isNotBlank()) {
+                fuelText = scanned.fuelText
+                validationError = null
+            }
+            if (priceText.isBlank() && scanned.priceText.isNotBlank()) {
+                priceText = scanned.priceText
+                validationError = null
+            }
+            if (notesText.isBlank() && scanned.notesText.isNotBlank()) {
+                notesText = scanned.notesText
+            }
+            if (!dateCustomizedByUser && scanned.loggedAtMillis != loggedAtMillis && scanned.loggedAtMillis > 0L) {
+                loggedAtMillis = scanned.loggedAtMillis
+            }
+        }
+    }
 
     val parsedFuel = fuelText.toDoubleOrNull()
     val parsedPrice = priceText.toDoubleOrNull()
     val liveUnitPrice = if (parsedFuel != null && parsedFuel > 0.0 && parsedPrice != null && parsedPrice >= 0.0) {
         parsedPrice / parsedFuel
     } else null
+
+    val popupSessionActive = scanSession.active && scanSession.mode == FuelScanMode.POPUP_REVIEW
+    val inFlightCount = if (popupSessionActive) scanSession.inFlightCount else 0
+    val scanStatus = if (popupSessionActive) scanSession.statusMessage else null
+    val scanError = if (popupSessionActive) scanSession.errorMessage else null
 
     ModalBottomSheet(
         onDismissRequest = onDismiss,
@@ -109,14 +191,140 @@ fun FuelEntrySheet(
                 .padding(bottom = 24.dp),
             verticalArrangement = Arrangement.spacedBy(14.dp)
         ) {
-            Text(
-                text = if (existing == null) "Log Fuel Fill-Up" else "Edit Fuel Fill-Up",
-                style = MaterialTheme.typography.headlineSmall
-            )
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Text(
+                    text = if (existing == null) "Log Fuel Fill-Up" else "Edit Fuel Fill-Up",
+                    style = MaterialTheme.typography.headlineSmall,
+                    modifier = Modifier.weight(1f)
+                )
+                FilledTonalIconButton(
+                    onClick = { onOpenCamera(currentDraft()) },
+                    modifier = Modifier
+                        .size(48.dp)
+                        .testTag("fuel_camera_scan_button")
+                ) {
+                    Icon(
+                        imageVector = Icons.Filled.PhotoCamera,
+                        contentDescription = stringResource(R.string.fuel_scan_camera_cd)
+                    )
+                }
+            }
+
+            AnimatedVisibility(visible = inFlightCount > 0) {
+                Surface(
+                    color = MaterialTheme.colorScheme.primaryContainer,
+                    shape = MaterialTheme.shapes.small,
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .testTag("fuel_scan_progress_banner")
+                ) {
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(horizontal = 14.dp, vertical = 10.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(12.dp)
+                    ) {
+                        CircularProgressIndicator(
+                            modifier = Modifier.size(18.dp),
+                            strokeWidth = 2.dp,
+                            color = MaterialTheme.colorScheme.onPrimaryContainer
+                        )
+                        Text(
+                            text = if (inFlightCount == 1) {
+                                stringResource(R.string.fuel_scan_reading)
+                            } else {
+                                "Reading $inFlightCount photos in background…"
+                            },
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onPrimaryContainer
+                        )
+                    }
+                }
+            }
+
+            AnimatedVisibility(visible = !scanError.isNullOrBlank() && inFlightCount == 0) {
+                Surface(
+                    color = MaterialTheme.colorScheme.errorContainer,
+                    shape = MaterialTheme.shapes.small,
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .testTag("fuel_scan_error_banner")
+                ) {
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(start = 14.dp, top = 8.dp, bottom = 8.dp, end = 6.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(10.dp)
+                    ) {
+                        Icon(
+                            imageVector = Icons.Filled.ErrorOutline,
+                            contentDescription = null,
+                            tint = MaterialTheme.colorScheme.onErrorContainer,
+                            modifier = Modifier.size(20.dp)
+                        )
+                        Text(
+                            text = scanError.orEmpty(),
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onErrorContainer,
+                            modifier = Modifier.weight(1f)
+                        )
+                        TextButton(
+                            onClick = { onOpenCamera(currentDraft()) },
+                            modifier = Modifier.testTag("fuel_scan_retry_button")
+                        ) {
+                            Text(
+                                text = stringResource(R.string.fuel_scan_retry),
+                                color = MaterialTheme.colorScheme.onErrorContainer
+                            )
+                        }
+                    }
+                }
+            }
+
+            AnimatedVisibility(visible = !scanStatus.isNullOrBlank() && inFlightCount == 0 && scanError.isNullOrBlank()) {
+                Surface(
+                    color = MaterialTheme.colorScheme.secondaryContainer,
+                    shape = MaterialTheme.shapes.small,
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .testTag("fuel_scan_success_banner")
+                ) {
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(horizontal = 14.dp, vertical = 10.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(10.dp)
+                    ) {
+                        Icon(
+                            imageVector = Icons.Filled.CheckCircleOutline,
+                            contentDescription = null,
+                            tint = MaterialTheme.colorScheme.onSecondaryContainer,
+                            modifier = Modifier.size(20.dp)
+                        )
+                        Text(
+                            text = scanStatus.orEmpty(),
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSecondaryContainer,
+                            modifier = Modifier.weight(1f)
+                        )
+                    }
+                }
+            }
 
             OutlinedTextField(
                 value = odometerText,
-                onValueChange = { odometerText = it; validationError = null },
+                onValueChange = {
+                    odometerText = it
+                    validationError = null
+                    onSyncDraft(currentDraft())
+                },
                 label = { Text("Odometer (${profile.distanceUnit.shortLabel})") },
                 supportingText = latestOdometer?.let { last ->
                     { Text("Last recorded: ${Formatters.odometer(last, profile.distanceUnit)}") }
@@ -135,7 +343,11 @@ fun FuelEntrySheet(
             ) {
                 OutlinedTextField(
                     value = fuelText,
-                    onValueChange = { fuelText = it; validationError = null },
+                    onValueChange = {
+                        fuelText = it
+                        validationError = null
+                        onSyncDraft(currentDraft())
+                    },
                     label = { Text("Fuel (${profile.fuelUnit.shortLabel})") },
                     leadingIcon = { Icon(Icons.Filled.LocalGasStation, contentDescription = null) },
                     keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
@@ -146,7 +358,11 @@ fun FuelEntrySheet(
                 )
                 OutlinedTextField(
                     value = priceText,
-                    onValueChange = { priceText = it; validationError = null },
+                    onValueChange = {
+                        priceText = it
+                        validationError = null
+                        onSyncDraft(currentDraft())
+                    },
                     label = { Text("Total (${profile.currencySymbol})") },
                     keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
                     singleLine = true,
@@ -200,7 +416,10 @@ fun FuelEntrySheet(
                 }
                 Switch(
                     checked = fullTank,
-                    onCheckedChange = { fullTank = it },
+                    onCheckedChange = {
+                        fullTank = it
+                        onSyncDraft(currentDraft())
+                    },
                     modifier = Modifier.testTag("fuel_full_tank_switch")
                 )
             }
@@ -218,7 +437,10 @@ fun FuelEntrySheet(
 
             OutlinedTextField(
                 value = notesText,
-                onValueChange = { notesText = it.take(500) },
+                onValueChange = {
+                    notesText = it.take(500)
+                    onSyncDraft(currentDraft())
+                },
                 label = { Text("Station / Notes (optional)") },
                 keyboardOptions = KeyboardOptions(capitalization = KeyboardCapitalization.Sentences),
                 singleLine = true,
@@ -311,6 +533,8 @@ fun FuelEntrySheet(
             onDismiss = { showDatePicker = false },
             onConfirm = { selected ->
                 loggedAtMillis = selected
+                dateCustomizedByUser = true
+                onSyncDraft(currentDraft())
                 showDatePicker = false
             }
         )

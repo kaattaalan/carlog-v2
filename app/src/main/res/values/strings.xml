@@ -31,4 +31,20 @@
     <string name="empty_maintenance_body">Create mileage-based or calendar-based reminders so periodic services and renewals stay on schedule.</string>
     <string name="cloud_guest_title">Local Guest Mode Active</string>
     <string name="cloud_guest_body">All fuel logs, expenses, maintenance reminders, and JSON backups work fully offline on this device. Sign in with Google only if you want automatic cloud sync across devices.</string>
+    <string name="fuel_scan_camera_cd">Scan bill, pump display, or odometer</string>
+    <string name="fuel_scan_reading">Reading photo with Gemini 3.5 Flash-Lite…</string>
+    <string name="fuel_scan_retry">Scan Again</string>
+    <string name="fuel_scan_camera_permission_denied">Camera permission is needed to scan bills, pump screens, or odometers.</string>
+    <string name="fuel_scan_capture_failed">Could not capture photo. Please try again.</string>
+    <string name="fuel_scan_empty_result">No odometer, fuel, or price figures were detected. Try a closer, well-lit photo.</string>
+    <string name="fuel_scan_all_preserved">Detected values skipped because those fields are already filled.</string>
+    <string name="fuel_scan_done">Done</string>
+    <string name="fuel_scan_shutter_cd">Capture photo</string>
+    <string name="fuel_scan_close_cd">Close camera</string>
+    <string name="fuel_scan_flash_cd">Toggle flash</string>
+    <string name="shortcut_quick_fuel_short">Quick Fuel</string>
+    <string name="shortcut_quick_fuel_long">Quick Fuel Log</string>
+    <string name="settings_quick_shortcut_title">Quick Fuel Shortcut</string>
+    <string name="settings_quick_shortcut_body">Pin a home screen shortcut that opens the camera immediately and auto-saves your fill-up once odometer, fuel, and price are scanned.</string>
+    <string name="settings_pin_shortcut_action">Pin to Home Screen</string>
 </resources>

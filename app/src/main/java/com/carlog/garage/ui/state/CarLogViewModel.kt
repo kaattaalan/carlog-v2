@@ -2,6 +2,7 @@ package com.carlog.garage.ui.state
 
 import android.app.Activity
 import android.content.Context
+import android.graphics.Bitmap
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.ViewModelProvider
 import androidx.lifecycle.viewModelScope
@@ -10,6 +11,9 @@ import androidx.lifecycle.viewmodel.initializer
 import androidx.lifecycle.viewmodel.viewModelFactory
 import com.carlog.garage.data.local.CarLogDatabase
 import com.carlog.garage.data.remote.CloudSyncDataSource
+import com.carlog.garage.data.remote.FuelFormDraft
+import com.carlog.garage.data.remote.FuelOcrParser
+import com.carlog.garage.data.remote.FuelOcrScanner
 import com.carlog.garage.data.remote.GoogleAuthManager
 import com.carlog.garage.data.remote.GoogleSignInOutcome
 import com.carlog.garage.data.repository.CarLogRepository
@@ -25,12 +29,15 @@ import com.carlog.garage.domain.model.MaintenanceSchedule
 import com.carlog.garage.domain.model.SyncResolutionStrategy
 import com.carlog.garage.domain.model.VehicleProfile
 import com.carlog.garage.notifications.MaintenanceReminderNotifier
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharedFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asSharedFlow
+import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.flow.update
@@ -38,7 +45,8 @@ import kotlinx.coroutines.launch
 
 class CarLogViewModel(
     private val repository: CarLogRepository,
-    private val authManager: GoogleAuthManager
+    private val authManager: GoogleAuthManager,
+    private val ocrScanner: FuelOcrScanner = FuelOcrScanner()
 ) : ViewModel() {
 
     private val _cloudAccount = MutableStateFlow(
@@ -53,6 +61,10 @@ class CarLogViewModel(
     private val _pendingImportPreview = MutableStateFlow<BackupPayload?>(null)
     private val _pendingSyncResolution = MutableStateFlow<PendingSyncResolution?>(null)
     private val _busyOperation = MutableStateFlow(false)
+    private val _scanSession = MutableStateFlow(FuelScanSessionState())
+    val scanSession: StateFlow<FuelScanSessionState> = _scanSession.asStateFlow()
+    private val activeScanJobs = mutableListOf<Job>()
+    private var scanSessionSequence: Long = 0L
 
     private val _snackbarMessages = MutableSharedFlow<String>(extraBufferCapacity = 8)
     val snackbarMessages: SharedFlow<String> = _snackbarMessages.asSharedFlow()
@@ -453,6 +465,265 @@ class CarLogViewModel(
         }
     }
 
+    fun openPopupCamera(currentDraft: FuelFormDraft) {
+        val existing = _scanSession.value
+        if (existing.active && existing.mode == FuelScanMode.POPUP_REVIEW && existing.inFlightCount > 0) {
+            _scanSession.update {
+                it.copy(
+                    cameraVisible = true,
+                    draft = currentDraft,
+                    errorMessage = null
+                )
+            }
+            return
+        }
+        cancelAllScanJobs()
+        val nextId = ++scanSessionSequence
+        _scanSession.value = FuelScanSessionState(
+            sessionId = nextId,
+            active = true,
+            mode = FuelScanMode.POPUP_REVIEW,
+            cameraVisible = true,
+            draft = currentDraft
+        )
+    }
+
+    fun startQuickFuelScan() {
+        cancelAllScanJobs()
+        val nextId = ++scanSessionSequence
+        _scanSession.value = FuelScanSessionState(
+            sessionId = nextId,
+            active = true,
+            mode = FuelScanMode.QUICK_AUTO_SUBMIT,
+            cameraVisible = true,
+            draft = FuelFormDraft(loggedAtMillis = System.currentTimeMillis())
+        )
+    }
+
+    fun syncPopupDraft(updatedDraft: FuelFormDraft) {
+        _scanSession.update { state ->
+            if (state.active) state.copy(draft = updatedDraft) else state
+        }
+    }
+
+    fun enqueueCapturedFrame(bitmap: Bitmap, appContext: Context) {
+        val current = _scanSession.value
+        if (!current.active) {
+            if (!bitmap.isRecycled) bitmap.recycle()
+            return
+        }
+        val targetSessionId = current.sessionId
+        val activeProfile = uiState.value.profile
+
+        _scanSession.update { state ->
+            if (state.sessionId != targetSessionId || !state.active) return@update state
+            state.copy(
+                capturedCount = state.capturedCount + 1,
+                inFlightCount = state.inFlightCount + 1,
+                errorMessage = null
+            )
+        }
+
+        val job = viewModelScope.launch {
+            try {
+                val result = ocrScanner.scanFuelImage(bitmap, activeProfile)
+                var shouldAutoSubmit = false
+                var autoSubmitDraft: FuelFormDraft? = null
+                var emitEmptyQuickNotice = false
+
+                _scanSession.update { state ->
+                    if (state.sessionId != targetSessionId || !state.active) {
+                        return@update state
+                    }
+                    val nextInFlight = (state.inFlightCount - 1).coerceAtLeast(0)
+                    result.fold(
+                        onSuccess = { extraction ->
+                            if (!extraction.hasAnyValue) {
+                                val nextState = state.copy(
+                                    inFlightCount = nextInFlight,
+                                    completedCount = state.completedCount + 1,
+                                    errorMessage = if (state.draft.hasAnyContent) {
+                                        null
+                                    } else {
+                                        "No fuel or odometer values found. Try a closer photo."
+                                    }
+                                )
+                                handlePostScanQuickFallback(nextState) {
+                                    emitEmptyQuickNotice = true
+                                }
+                            } else {
+                                val merged = FuelOcrParser.mergeIntoDraft(state.draft, extraction)
+                                val allReady = merged.updatedDraft.hasAllRequiredFields
+                                val status = if (merged.filledFieldLabels.isNotEmpty()) {
+                                    "Filled ${merged.filledFieldLabels.joinToString(", ")} (${extraction.detectedSource.displayLabel})"
+                                } else {
+                                    "Kept existing values (${extraction.detectedSource.displayLabel})"
+                                }
+                                val nextState = state.copy(
+                                    draft = merged.updatedDraft,
+                                    inFlightCount = nextInFlight,
+                                    completedCount = state.completedCount + 1,
+                                    cameraVisible = if (allReady) false else state.cameraVisible,
+                                    statusMessage = status,
+                                    errorMessage = null
+                                )
+                                if (nextState.mode == FuelScanMode.QUICK_AUTO_SUBMIT &&
+                                    allReady &&
+                                    nextState.autoSubmittedEntry == null
+                                ) {
+                                    shouldAutoSubmit = true
+                                    autoSubmitDraft = merged.updatedDraft
+                                    nextState.copy(active = false, cameraVisible = false, inFlightCount = 0)
+                                } else {
+                                    handlePostScanQuickFallback(nextState) {
+                                        emitEmptyQuickNotice = true
+                                    }
+                                }
+                            }
+                        },
+                        onFailure = { error ->
+                            val msg = error.localizedMessage?.takeIf { it.isNotBlank() }
+                                ?: "Unable to read photo. Please try again."
+                            val nextState = state.copy(
+                                inFlightCount = nextInFlight,
+                                errorMessage = msg
+                            )
+                            handlePostScanQuickFallback(nextState) {
+                                emitEmptyQuickNotice = true
+                            }
+                        }
+                    )
+                }
+
+                if (shouldAutoSubmit && autoSubmitDraft != null) {
+                    cancelAllScanJobs()
+                    commitQuickAutoSubmit(autoSubmitDraft, appContext)
+                } else if (emitEmptyQuickNotice) {
+                    emitMessage("Could not read all fuel details. Try scanning again.")
+                }
+            } catch (e: CancellationException) {
+                throw e
+            } finally {
+                if (!bitmap.isRecycled) {
+                    bitmap.recycle()
+                }
+            }
+        }
+        activeScanJobs.add(job)
+        job.invokeOnCompletion { activeScanJobs.remove(job) }
+    }
+
+    fun finishCameraCapture(appContext: Context) {
+        val current = _scanSession.value
+        if (!current.active) return
+
+        if (current.mode == FuelScanMode.POPUP_REVIEW) {
+            // Keep any in-flight scans running so they continue live-filling the popup.
+            _scanSession.update { it.copy(cameraVisible = false) }
+            return
+        }
+
+        // QUICK_AUTO_SUBMIT mode
+        if (current.hasAllRequiredFields) {
+            cancelAllScanJobs()
+            val draftToSave = current.draft
+            _scanSession.update { it.copy(active = false, cameraVisible = false, inFlightCount = 0) }
+            viewModelScope.launch { commitQuickAutoSubmit(draftToSave, appContext) }
+        } else if (current.inFlightCount > 0) {
+            _scanSession.update { it.copy(cameraVisible = false) }
+            val count = current.inFlightCount
+            emitMessage("Finishing $count photo${if (count == 1) "" else "s"} in background…")
+        } else if (current.draft.hasAnyContent) {
+            _scanSession.update {
+                it.copy(
+                    cameraVisible = false,
+                    mode = FuelScanMode.POPUP_REVIEW,
+                    fallbackToPopup = true
+                )
+            }
+        } else {
+            clearScanSession()
+        }
+    }
+
+    fun cancelCameraSession() {
+        val current = _scanSession.value
+        cancelAllScanJobs()
+        if (current.mode == FuelScanMode.POPUP_REVIEW) {
+            _scanSession.update {
+                it.copy(
+                    cameraVisible = false,
+                    inFlightCount = 0
+                )
+            }
+        } else {
+            _scanSession.value = FuelScanSessionState()
+        }
+    }
+
+    fun reportCameraError(message: String) {
+        _scanSession.update { it.copy(errorMessage = message) }
+    }
+
+    fun consumeAutoSubmittedEntry() {
+        _scanSession.update { it.copy(autoSubmittedEntry = null) }
+    }
+
+    fun consumeFallbackToPopup() {
+        _scanSession.update { it.copy(fallbackToPopup = false) }
+    }
+
+    fun clearScanSession() {
+        cancelAllScanJobs()
+        _scanSession.value = FuelScanSessionState()
+    }
+
+    private fun handlePostScanQuickFallback(
+        state: FuelScanSessionState,
+        onEmptyFinish: () -> Unit
+    ): FuelScanSessionState {
+        if (state.mode != FuelScanMode.QUICK_AUTO_SUBMIT ||
+            state.cameraVisible ||
+            state.inFlightCount > 0 ||
+            state.autoSubmittedEntry != null
+        ) {
+            return state
+        }
+        return if (state.draft.hasAnyContent) {
+            state.copy(
+                mode = FuelScanMode.POPUP_REVIEW,
+                fallbackToPopup = true
+            )
+        } else {
+            onEmptyFinish()
+            FuelScanSessionState()
+        }
+    }
+
+    private suspend fun commitQuickAutoSubmit(draft: FuelFormDraft, appContext: Context) {
+        val entry = FuelOcrParser.buildFuelEntryOrNull(
+            draft = draft,
+            nowMillis = System.currentTimeMillis()
+        ) ?: return
+        val result = repository.saveFuelEntry(entry)
+        if (result.isSuccess) {
+            triggerNotificationsIfEnabled(appContext)
+        }
+        _scanSession.update {
+            it.copy(
+                active = false,
+                cameraVisible = false,
+                inFlightCount = 0,
+                autoSubmittedEntry = entry
+            )
+        }
+    }
+
+    private fun cancelAllScanJobs() {
+        activeScanJobs.toList().forEach { it.cancel() }
+        activeScanJobs.clear()
+    }
+
     fun notifyMessage(message: String) {
         emitMessage(message)
     }
@@ -474,6 +745,7 @@ class CarLogViewModel(
 
     override fun onCleared() {
         super.onCleared()
+        cancelAllScanJobs()
         repository.stopRealtimeCloudSync()
     }
 

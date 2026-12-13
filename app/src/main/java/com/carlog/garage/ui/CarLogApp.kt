@@ -4,6 +4,7 @@ import android.Manifest
 import android.app.Activity
 import android.content.Context
 import android.content.ContextWrapper
+import android.content.Intent
 import android.content.pm.PackageManager
 import android.os.Build
 import androidx.activity.compose.BackHandler
@@ -54,8 +55,10 @@ import androidx.compose.material3.NavigationRail
 import androidx.compose.material3.NavigationRailItem
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.SmallFloatingActionButton
+import androidx.compose.material3.SnackbarDuration
 import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
+import androidx.compose.material3.SnackbarResult
 import androidx.compose.material3.Text
 import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.runtime.Composable
@@ -74,6 +77,9 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import androidx.core.content.ContextCompat
+import androidx.core.content.pm.ShortcutInfoCompat
+import androidx.core.content.pm.ShortcutManagerCompat
+import androidx.core.graphics.drawable.IconCompat
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
 import com.carlog.garage.domain.model.ExpenseEntry
@@ -83,6 +89,7 @@ import com.carlog.garage.ui.components.CompleteMaintenanceSheet
 import com.carlog.garage.ui.components.ConfirmClearLogbookDialog
 import com.carlog.garage.ui.components.ExpenseEntrySheet
 import com.carlog.garage.ui.components.FuelEntrySheet
+import com.carlog.garage.ui.components.FuelMultiShotCameraDialog
 import com.carlog.garage.ui.components.ImportBackupPreviewDialog
 import com.carlog.garage.ui.components.MaintenanceEntrySheet
 import com.carlog.garage.ui.components.SyncConflictResolutionDialog
@@ -94,6 +101,7 @@ import com.carlog.garage.ui.screens.SettingsScreen
 import com.carlog.garage.ui.state.CarLogDestination
 import com.carlog.garage.ui.state.CarLogViewModel
 import com.carlog.garage.ui.util.Formatters
+import com.example.MainActivity
 import com.example.R
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
@@ -148,12 +156,14 @@ private val CarLogNavItems = listOf(
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun CarLogApp(
+    quickFuelTriggerToken: Int = 0,
     viewModel: CarLogViewModel = viewModel(factory = CarLogViewModel.Factory)
 ) {
     val context = LocalContext.current
     val appContext = context.applicationContext
     val scope = rememberCoroutineScope()
     val uiState by viewModel.uiState.collectAsStateWithLifecycle()
+    val scanSession by viewModel.scanSession.collectAsStateWithLifecycle()
     val snackbarHostState = remember { SnackbarHostState() }
 
     var currentDestination by rememberSaveable { mutableStateOf(CarLogDestination.OVERVIEW) }
@@ -170,10 +180,72 @@ fun CarLogApp(
     var completingMaintenance by remember { mutableStateOf<MaintenanceSchedule?>(null) }
 
     var showClearDialog by remember { mutableStateOf(false) }
+    var pendingCameraAction by remember { mutableStateOf<(() -> Unit)?>(null) }
+
+    val cameraPermissionDeniedMsg = stringResource(R.string.fuel_scan_camera_permission_denied)
+
+    val cameraPermissionLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.RequestPermission()
+    ) { granted ->
+        val action = pendingCameraAction
+        pendingCameraAction = null
+        if (granted) {
+            action?.invoke()
+        } else {
+            viewModel.notifyMessage(cameraPermissionDeniedMsg)
+        }
+    }
+
+    val runWithCameraPermission: (() -> Unit) -> Unit = { action ->
+        if (ContextCompat.checkSelfPermission(context, Manifest.permission.CAMERA) ==
+            PackageManager.PERMISSION_GRANTED
+        ) {
+            action()
+        } else {
+            pendingCameraAction = action
+            cameraPermissionLauncher.launch(Manifest.permission.CAMERA)
+        }
+    }
 
     LaunchedEffect(Unit) {
         viewModel.snackbarMessages.collect { message ->
             snackbarHostState.showSnackbar(message)
+        }
+    }
+
+    LaunchedEffect(quickFuelTriggerToken) {
+        if (quickFuelTriggerToken > 0) {
+            fabExpanded = false
+            showFuelSheet = false
+            showExpenseSheet = false
+            showMaintenanceSheet = false
+            runWithCameraPermission { viewModel.startQuickFuelScan() }
+        }
+    }
+
+    LaunchedEffect(scanSession.autoSubmittedEntry) {
+        val savedEntry = scanSession.autoSubmittedEntry ?: return@LaunchedEffect
+        viewModel.consumeAutoSubmittedEntry()
+        val profile = uiState.profile
+        val summary = "Saved: ${Formatters.odometer(savedEntry.odometer, profile.distanceUnit)} • " +
+            "${Formatters.fuelVolume(savedEntry.fuelAdded, profile.fuelUnit)} • " +
+            Formatters.currency(savedEntry.pricePaid, profile.currencySymbol)
+        val result = snackbarHostState.showSnackbar(
+            message = summary,
+            actionLabel = "Edit",
+            duration = SnackbarDuration.Long
+        )
+        if (result == SnackbarResult.ActionPerformed) {
+            editingFuel = savedEntry
+            showFuelSheet = true
+        }
+    }
+
+    LaunchedEffect(scanSession.fallbackToPopup) {
+        if (scanSession.fallbackToPopup) {
+            viewModel.consumeFallbackToPopup()
+            editingFuel = null
+            showFuelSheet = true
         }
     }
 
@@ -252,8 +324,9 @@ fun CarLogApp(
         exportLauncher.launch(Formatters.backupFilename(uiState.profile.vehicleName))
     }
 
-    BoxWithConstraints(modifier = Modifier.fillMaxSize()) {
-        val useNavigationRail = maxWidth >= 600.dp
+    Box(modifier = Modifier.fillMaxSize()) {
+        BoxWithConstraints(modifier = Modifier.fillMaxSize()) {
+            val useNavigationRail = maxWidth >= 600.dp
 
         Row(modifier = Modifier.fillMaxSize()) {
             if (useNavigationRail) {
@@ -514,6 +587,15 @@ fun CarLogApp(
                                             viewModel.setNotificationsEnabled(true, appContext)
                                         }
                                     },
+                                    onPinQuickFuelShortcut = {
+                                        pinQuickFuelShortcut(
+                                            context = context,
+                                            onFeedback = { msg -> viewModel.notifyMessage(msg) }
+                                        )
+                                    },
+                                    onLaunchQuickFuelScan = {
+                                        runWithCameraPermission { viewModel.startQuickFuelScan() }
+                                    },
                                     onRequestClearData = { showClearDialog = true }
                                 )
                             }
@@ -522,19 +604,43 @@ fun CarLogApp(
                 }
             }
         }
+        }
+
+        if (scanSession.cameraVisible) {
+            FuelMultiShotCameraDialog(
+                session = scanSession,
+                profile = uiState.profile,
+                onFrameCaptured = { bitmap -> viewModel.enqueueCapturedFrame(bitmap, appContext) },
+                onCaptureError = { msg -> viewModel.reportCameraError(msg) },
+                onDone = { viewModel.finishCameraCapture(appContext) },
+                onCancel = { viewModel.cancelCameraSession() }
+            )
+        }
     }
 
-    if (showFuelSheet) {
+    if (showFuelSheet && !scanSession.cameraVisible) {
         FuelEntrySheet(
             existing = editingFuel,
             latestOdometer = uiState.telemetry.latestOdometer,
             profile = uiState.profile,
-            onDismiss = { showFuelSheet = false },
+            scanSession = scanSession,
+            onOpenCamera = { currentDraft ->
+                runWithCameraPermission { viewModel.openPopupCamera(currentDraft) }
+            },
+            onSyncDraft = { updatedDraft ->
+                viewModel.syncPopupDraft(updatedDraft)
+            },
+            onDismiss = {
+                viewModel.clearScanSession()
+                showFuelSheet = false
+            },
             onSave = { entry ->
+                viewModel.clearScanSession()
                 viewModel.saveFuelEntry(entry, appContext)
                 showFuelSheet = false
             },
             onDelete = { recordKey ->
+                viewModel.clearScanSession()
                 viewModel.deleteFuelEntry(recordKey)
                 showFuelSheet = false
             }
@@ -720,4 +826,29 @@ private tailrec fun Context.findActivity(): Activity? = when (this) {
     is Activity -> this
     is ContextWrapper -> baseContext.findActivity()
     else -> null
+}
+
+private fun pinQuickFuelShortcut(
+    context: Context,
+    onFeedback: (String) -> Unit
+) {
+    if (!ShortcutManagerCompat.isRequestPinShortcutSupported(context)) {
+        onFeedback("Long-press the CarLog app icon on your home screen to use Quick Fuel Log.")
+        return
+    }
+    val launchIntent = Intent(context, MainActivity::class.java).apply {
+        action = MainActivity.ACTION_QUICK_FUEL_SCAN
+    }
+    val shortcut = ShortcutInfoCompat.Builder(context, "quick_fuel_scan_pinned")
+        .setShortLabel(context.getString(R.string.shortcut_quick_fuel_short))
+        .setLongLabel(context.getString(R.string.shortcut_quick_fuel_long))
+        .setIcon(IconCompat.createWithResource(context, R.drawable.ic_shortcut_quick_fuel))
+        .setIntent(launchIntent)
+        .build()
+    val requested = ShortcutManagerCompat.requestPinShortcut(context, shortcut, null)
+    if (requested) {
+        onFeedback("Quick Fuel Log shortcut requested on your home screen.")
+    } else {
+        onFeedback("Could not pin shortcut on this launcher.")
+    }
 }

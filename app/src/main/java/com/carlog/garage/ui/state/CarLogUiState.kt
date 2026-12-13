@@ -1,12 +1,14 @@
 package com.carlog.garage.ui.state
 
 import com.carlog.garage.data.remote.CloudSnapshotBundle
+import com.carlog.garage.data.remote.FuelFormDraft
 import com.carlog.garage.domain.analytics.EvaluatedMaintenance
 import com.carlog.garage.domain.analytics.FuelEntryMetrics
 import com.carlog.garage.domain.analytics.VehicleTelemetrySummary
 import com.carlog.garage.domain.model.BackupPayload
 import com.carlog.garage.domain.model.CloudAccountState
 import com.carlog.garage.domain.model.ExpenseEntry
+import com.carlog.garage.domain.model.FuelEntry
 import com.carlog.garage.domain.model.MaintenanceSchedule
 import com.carlog.garage.domain.model.SyncConflictSummary
 import com.carlog.garage.domain.model.VehicleProfile
@@ -23,6 +25,32 @@ enum class FuelFilterMode {
     ALL,
     FULL_TANK,
     PARTIAL
+}
+
+enum class FuelScanMode {
+    POPUP_REVIEW,
+    QUICK_AUTO_SUBMIT
+}
+
+data class FuelScanSessionState(
+    val sessionId: Long = 0L,
+    val active: Boolean = false,
+    val mode: FuelScanMode = FuelScanMode.POPUP_REVIEW,
+    val cameraVisible: Boolean = false,
+    val draft: FuelFormDraft = FuelFormDraft(),
+    val inFlightCount: Int = 0,
+    val capturedCount: Int = 0,
+    val completedCount: Int = 0,
+    val statusMessage: String? = null,
+    val errorMessage: String? = null,
+    val autoSubmittedEntry: FuelEntry? = null,
+    val fallbackToPopup: Boolean = false
+) {
+    val hasAllRequiredFields: Boolean
+        get() = draft.hasAllRequiredFields
+
+    val isScanning: Boolean
+        get() = inFlightCount > 0
 }
 
 data class PendingSyncResolution(

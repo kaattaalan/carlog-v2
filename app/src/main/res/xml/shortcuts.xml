@@ -1,0 +1,14 @@
+<?xml version="1.0" encoding="utf-8"?>
+<shortcuts xmlns:android="http://schemas.android.com/apk/res/android">
+    <shortcut
+        android:shortcutId="quick_fuel_scan"
+        android:enabled="true"
+        android:icon="@drawable/ic_shortcut_quick_fuel"
+        android:shortcutShortLabel="@string/shortcut_quick_fuel_short"
+        android:shortcutLongLabel="@string/shortcut_quick_fuel_long">
+        <intent
+            android:action="com.carlog.garage.ACTION_QUICK_FUEL_SCAN"
+            android:targetPackage="com.carlog.garage.vk4m9p"
+            android:targetClass="com.example.MainActivity" />
+    </shortcut>
+</shortcuts>

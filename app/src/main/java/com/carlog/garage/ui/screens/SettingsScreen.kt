@@ -22,6 +22,8 @@ import androidx.compose.material.icons.filled.DirectionsCar
 import androidx.compose.material.icons.filled.FileDownload
 import androidx.compose.material.icons.filled.FileUpload
 import androidx.compose.material.icons.filled.Notifications
+import androidx.compose.material.icons.filled.PhotoCamera
+import androidx.compose.material.icons.filled.PushPin
 import androidx.compose.material.icons.filled.Sync
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
@@ -71,6 +73,8 @@ fun SettingsScreen(
     onSyncNowClick: () -> Unit,
     onSignOutClick: () -> Unit,
     onToggleNotifications: (Boolean) -> Unit,
+    onPinQuickFuelShortcut: () -> Unit,
+    onLaunchQuickFuelScan: () -> Unit,
     onRequestClearData: () -> Unit,
     modifier: Modifier = Modifier
 ) {
@@ -439,6 +443,65 @@ fun SettingsScreen(
                                 .testTag("settings_save_profile_button")
                         ) {
                             Text("Save Vehicle Preferences")
+                        }
+                    }
+                }
+            }
+
+            item(key = "quick_fuel_shortcut_card") {
+                ElevatedCard(
+                    modifier = Modifier.fillMaxWidth(),
+                    shape = MaterialTheme.shapes.large,
+                    colors = CardDefaults.elevatedCardColors(
+                        containerColor = MaterialTheme.colorScheme.surfaceContainer
+                    ),
+                    elevation = CardDefaults.elevatedCardElevation(defaultElevation = 1.dp)
+                ) {
+                    Column(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(18.dp),
+                        verticalArrangement = Arrangement.spacedBy(12.dp)
+                    ) {
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(10.dp)
+                        ) {
+                            Icon(
+                                imageVector = Icons.Filled.PhotoCamera,
+                                contentDescription = null,
+                                tint = MaterialTheme.colorScheme.primary
+                            )
+                            Text(
+                                text = stringResource(R.string.settings_quick_shortcut_title),
+                                style = MaterialTheme.typography.titleMedium
+                            )
+                        }
+                        Text(
+                            text = stringResource(R.string.settings_quick_shortcut_body),
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.spacedBy(10.dp)
+                        ) {
+                            FilledTonalButton(
+                                onClick = onPinQuickFuelShortcut,
+                                modifier = Modifier
+                                    .weight(1f)
+                                    .testTag("settings_pin_shortcut_button")
+                            ) {
+                                Icon(Icons.Filled.PushPin, contentDescription = null, modifier = Modifier.size(18.dp))
+                                Spacer(modifier = Modifier.width(6.dp))
+                                Text(stringResource(R.string.settings_pin_shortcut_action))
+                            }
+                            OutlinedButton(
+                                onClick = onLaunchQuickFuelScan,
+                                modifier = Modifier.testTag("settings_launch_quick_scan_button")
+                            ) {
+                                Text("Try Now")
+                            }
                         }
                     }
                 }
