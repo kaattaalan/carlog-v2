@@ -1,0 +1,191 @@
+rules_version = '2';
+
+service cloud.firestore {
+  match /databases/{database}/documents {
+    // Global default-deny safety net
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function isOwner(userId) {
+      return isSignedIn() && request.auth.uid == userId;
+    }
+
+    function isValidId(id) {
+      return id is string && id.size() >= 1 && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+
+    function incoming() {
+      return request.resource.data;
+    }
+
+    function existing() {
+      return resource.data;
+    }
+
+    function isValidServerTimestamp(ts) {
+      return ts is timestamp && ts <= request.time;
+    }
+
+    function isValidVehiclePreferences(data) {
+      return data.keys().hasAll([
+               'vehicleName', 'currencySymbol', 'distanceUnit', 'fuelUnit',
+               'autoSyncEnabled', 'syncEmail', 'updatedAtMillis', 'createdAt', 'updatedAt'
+             ]) &&
+             data.keys().hasOnly([
+               'vehicleName', 'currencySymbol', 'distanceUnit', 'fuelUnit',
+               'autoSyncEnabled', 'syncEmail', 'updatedAtMillis', 'createdAt', 'updatedAt'
+             ]) &&
+             data.vehicleName is string && data.vehicleName.size() <= 80 &&
+             data.currencySymbol is string && data.currencySymbol.size() >= 1 && data.currencySymbol.size() <= 8 &&
+             data.distanceUnit is string && data.distanceUnit in ['km', 'mi'] &&
+             data.fuelUnit is string && data.fuelUnit in ['liters', 'gallons'] &&
+             data.autoSyncEnabled is bool &&
+             data.syncEmail is string && data.syncEmail.size() <= 160 &&
+             data.updatedAtMillis is int && data.updatedAtMillis >= 0 &&
+             isValidServerTimestamp(data.createdAt) &&
+             isValidServerTimestamp(data.updatedAt);
+    }
+
+    function isValidFuelLog(data) {
+      return data.keys().hasAll([
+               'legacyId', 'odometer', 'fuelAdded', 'pricePaid', 'loggedAtMillis',
+               'notes', 'fullTank', 'updatedAtMillis', 'createdAt', 'updatedAt'
+             ]) &&
+             data.keys().hasOnly([
+               'legacyId', 'odometer', 'fuelAdded', 'pricePaid', 'loggedAtMillis',
+               'notes', 'fullTank', 'updatedAtMillis', 'createdAt', 'updatedAt'
+             ]) &&
+             data.legacyId is int && data.legacyId >= 0 &&
+             data.odometer is number && data.odometer >= 0 && data.odometer <= 10000000 &&
+             data.fuelAdded is number && data.fuelAdded > 0 && data.fuelAdded <= 10000 &&
+             data.pricePaid is number && data.pricePaid >= 0 && data.pricePaid <= 10000000 &&
+             data.loggedAtMillis is int && data.loggedAtMillis > 0 &&
+             data.notes is string && data.notes.size() <= 500 &&
+             data.fullTank is bool &&
+             data.updatedAtMillis is int && data.updatedAtMillis >= 0 &&
+             isValidServerTimestamp(data.createdAt) &&
+             isValidServerTimestamp(data.updatedAt);
+    }
+
+    function isValidExpense(data) {
+      return data.keys().hasAll([
+               'legacyId', 'amount', 'category', 'notes', 'loggedAtMillis',
+               'updatedAtMillis', 'createdAt', 'updatedAt'
+             ]) &&
+             data.keys().hasOnly([
+               'legacyId', 'amount', 'category', 'notes', 'loggedAtMillis',
+               'updatedAtMillis', 'createdAt', 'updatedAt'
+             ]) &&
+             data.legacyId is int && data.legacyId >= 0 &&
+             data.amount is number && data.amount > 0 && data.amount <= 100000000 &&
+             data.category is string && data.category.size() >= 1 && data.category.size() <= 60 &&
+             data.notes is string && data.notes.size() <= 500 &&
+             data.loggedAtMillis is int && data.loggedAtMillis > 0 &&
+             data.updatedAtMillis is int && data.updatedAtMillis >= 0 &&
+             isValidServerTimestamp(data.createdAt) &&
+             isValidServerTimestamp(data.updatedAt);
+    }
+
+    function isValidMaintenanceTask(data) {
+      return data.keys().hasAll([
+               'legacyId', 'title', 'taskType', 'completed', 'notes',
+               'loggedAtMillis', 'updatedAtMillis', 'createdAt', 'updatedAt'
+             ]) &&
+             data.keys().hasOnly([
+               'legacyId', 'title', 'taskType', 'completed', 'notes',
+               'loggedAtMillis', 'dueOdometer', 'repeatDistance', 'startDate',
+               'repeatInterval', 'repeatUnit', 'updatedAtMillis', 'createdAt', 'updatedAt'
+             ]) &&
+             data.legacyId is int && data.legacyId >= 0 &&
+             data.title is string && data.title.size() >= 1 && data.title.size() <= 120 &&
+             data.taskType is string && data.taskType in ['distance', 'time'] &&
+             data.completed is bool &&
+             data.notes is string && data.notes.size() <= 500 &&
+             data.loggedAtMillis is int && data.loggedAtMillis > 0 &&
+             (!('dueOdometer' in data) || data.dueOdometer == null || (data.dueOdometer is number && data.dueOdometer >= 0 && data.dueOdometer <= 10000000)) &&
+             (!('repeatDistance' in data) || data.repeatDistance == null || (data.repeatDistance is number && data.repeatDistance >= 0 && data.repeatDistance <= 1000000)) &&
+             (!('startDate' in data) || data.startDate == null || (data.startDate is string && data.startDate.size() <= 20)) &&
+             (!('repeatInterval' in data) || data.repeatInterval == null || (data.repeatInterval is int && data.repeatInterval >= 0 && data.repeatInterval <= 1000)) &&
+             (!('repeatUnit' in data) || data.repeatUnit == null || (data.repeatUnit is string && data.repeatUnit in ['days', 'months', 'years'])) &&
+             data.updatedAtMillis is int && data.updatedAtMillis >= 0 &&
+             isValidServerTimestamp(data.createdAt) &&
+             isValidServerTimestamp(data.updatedAt);
+    }
+
+    match /users/{userId} {
+      match /preferences/{prefId} {
+        allow get: if isOwner(userId) && isValidId(prefId);
+        allow list: if isOwner(userId);
+        allow create: if isOwner(userId) &&
+                         prefId == 'vehicle' &&
+                         isValidVehiclePreferences(incoming());
+        allow update: if isValidVehiclePreferences(incoming()) &&
+                         isOwner(userId) &&
+                         prefId == 'vehicle' &&
+                         incoming().createdAt == existing().createdAt &&
+                         incoming().diff(existing()).affectedKeys().hasOnly([
+                           'vehicleName', 'currencySymbol', 'distanceUnit', 'fuelUnit',
+                           'autoSyncEnabled', 'syncEmail', 'updatedAtMillis', 'updatedAt'
+                         ]);
+        allow delete: if isOwner(userId) && isValidId(prefId);
+      }
+
+      match /fuelLogs/{logId} {
+        allow get: if isOwner(userId) && isValidId(logId);
+        allow list: if isOwner(userId);
+        allow create: if isOwner(userId) &&
+                         isValidId(logId) &&
+                         isValidFuelLog(incoming());
+        allow update: if isValidFuelLog(incoming()) &&
+                         isOwner(userId) &&
+                         isValidId(logId) &&
+                         incoming().createdAt == existing().createdAt &&
+                         incoming().diff(existing()).affectedKeys().hasOnly([
+                           'legacyId', 'odometer', 'fuelAdded', 'pricePaid', 'loggedAtMillis',
+                           'notes', 'fullTank', 'updatedAtMillis', 'updatedAt'
+                         ]);
+        allow delete: if isOwner(userId) && isValidId(logId);
+      }
+
+      match /expenses/{expenseId} {
+        allow get: if isOwner(userId) && isValidId(expenseId);
+        allow list: if isOwner(userId);
+        allow create: if isOwner(userId) &&
+                         isValidId(expenseId) &&
+                         isValidExpense(incoming());
+        allow update: if isValidExpense(incoming()) &&
+                         isOwner(userId) &&
+                         isValidId(expenseId) &&
+                         incoming().createdAt == existing().createdAt &&
+                         incoming().diff(existing()).affectedKeys().hasOnly([
+                           'legacyId', 'amount', 'category', 'notes', 'loggedAtMillis',
+                           'updatedAtMillis', 'updatedAt'
+                         ]);
+        allow delete: if isOwner(userId) && isValidId(expenseId);
+      }
+
+      match /maintenance/{taskId} {
+        allow get: if isOwner(userId) && isValidId(taskId);
+        allow list: if isOwner(userId);
+        allow create: if isOwner(userId) &&
+                         isValidId(taskId) &&
+                         isValidMaintenanceTask(incoming());
+        allow update: if isValidMaintenanceTask(incoming()) &&
+                         isOwner(userId) &&
+                         isValidId(taskId) &&
+                         incoming().createdAt == existing().createdAt &&
+                         incoming().diff(existing()).affectedKeys().hasOnly([
+                           'legacyId', 'title', 'taskType', 'completed', 'notes',
+                           'loggedAtMillis', 'dueOdometer', 'repeatDistance', 'startDate',
+                           'repeatInterval', 'repeatUnit', 'updatedAtMillis', 'updatedAt'
+                         ]);
+        allow delete: if isOwner(userId) && isValidId(taskId);
+      }
+    }
+  }
+}

@@ -1,0 +1,270 @@
+{
+  "entities": {
+    "VehiclePreferences": {
+      "title": "VehiclePreferences",
+      "description": "User vehicle identity, unit formatting preferences, and cloud sync settings.",
+      "type": "object",
+      "properties": {
+        "vehicleName": {
+          "type": "string",
+          "description": "Display name of the vehicle, e.g. i20."
+        },
+        "currencySymbol": {
+          "type": "string",
+          "description": "Currency symbol displayed alongside costs, e.g. ₹ or $."
+        },
+        "distanceUnit": {
+          "type": "string",
+          "enum": ["km", "mi"],
+          "description": "Odometer and trip distance unit."
+        },
+        "fuelUnit": {
+          "type": "string",
+          "enum": ["liters", "gallons"],
+          "description": "Fuel volume unit."
+        },
+        "autoSyncEnabled": {
+          "type": "boolean",
+          "description": "Whether automatic cloud sync is enabled while signed in."
+        },
+        "syncEmail": {
+          "type": "string",
+          "description": "Synced account identifier email."
+        },
+        "updatedAtMillis": {
+          "type": "integer",
+          "description": "Client modification timestamp in epoch milliseconds for merge resolution."
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp set via FieldValue.serverTimestamp() on creation."
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp set via FieldValue.serverTimestamp() on every update."
+        }
+      },
+      "required": [
+        "vehicleName",
+        "currencySymbol",
+        "distanceUnit",
+        "fuelUnit",
+        "autoSyncEnabled",
+        "syncEmail",
+        "updatedAtMillis",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "FuelLog": {
+      "title": "FuelLog",
+      "description": "Individual fuel fill-up record with odometer reading, fuel quantity, and amount paid.",
+      "type": "object",
+      "properties": {
+        "legacyId": {
+          "type": "integer",
+          "description": "Numeric identifier preserved for lossless JSON backup export."
+        },
+        "odometer": {
+          "type": "number",
+          "description": "Odometer reading at fill-up."
+        },
+        "fuelAdded": {
+          "type": "number",
+          "description": "Fuel volume added in the configured fuel unit."
+        },
+        "pricePaid": {
+          "type": "number",
+          "description": "Total amount paid for the fill-up."
+        },
+        "loggedAtMillis": {
+          "type": "integer",
+          "description": "Epoch millisecond timestamp of the fill-up."
+        },
+        "notes": {
+          "type": "string",
+          "description": "Station name or fill notes."
+        },
+        "fullTank": {
+          "type": "boolean",
+          "description": "Whether the fill-up reached a full tank for mileage aggregation."
+        },
+        "updatedAtMillis": {
+          "type": "integer",
+          "description": "Last modification epoch milliseconds for sync merge ordering."
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp set via FieldValue.serverTimestamp() on creation."
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp set via FieldValue.serverTimestamp() on every update."
+        }
+      },
+      "required": [
+        "legacyId",
+        "odometer",
+        "fuelAdded",
+        "pricePaid",
+        "loggedAtMillis",
+        "notes",
+        "fullTank",
+        "updatedAtMillis",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "Expense": {
+      "title": "Expense",
+      "description": "Non-fuel vehicle expense such as repair, servicing, PUC, insurance, or tolls.",
+      "type": "object",
+      "properties": {
+        "legacyId": {
+          "type": "integer",
+          "description": "Numeric identifier preserved for lossless JSON backup export."
+        },
+        "amount": {
+          "type": "number",
+          "description": "Expense cost in the configured currency."
+        },
+        "category": {
+          "type": "string",
+          "description": "Expense category label."
+        },
+        "notes": {
+          "type": "string",
+          "description": "Description or workshop details."
+        },
+        "loggedAtMillis": {
+          "type": "integer",
+          "description": "Epoch millisecond timestamp when the expense occurred."
+        },
+        "updatedAtMillis": {
+          "type": "integer",
+          "description": "Last modification epoch milliseconds for sync merge ordering."
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp set via FieldValue.serverTimestamp() on creation."
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp set via FieldValue.serverTimestamp() on every update."
+        }
+      },
+      "required": [
+        "legacyId",
+        "amount",
+        "category",
+        "notes",
+        "loggedAtMillis",
+        "updatedAtMillis",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "MaintenanceTask": {
+      "title": "MaintenanceTask",
+      "description": "Recurring or one-off distance-based or time-based vehicle maintenance reminder.",
+      "type": "object",
+      "properties": {
+        "legacyId": {
+          "type": "integer",
+          "description": "Numeric identifier preserved for lossless JSON backup export."
+        },
+        "title": {
+          "type": "string",
+          "description": "Maintenance item title, e.g. Periodic Service or Insurance."
+        },
+        "taskType": {
+          "type": "string",
+          "enum": ["distance", "time"],
+          "description": "Schedule trigger mode: distance or time."
+        },
+        "completed": {
+          "type": "boolean",
+          "description": "Whether the current cycle has been marked completed."
+        },
+        "notes": {
+          "type": "string",
+          "description": "Additional service details or policy numbers."
+        },
+        "loggedAtMillis": {
+          "type": "integer",
+          "description": "Epoch millisecond timestamp when the reminder was created or logged."
+        },
+        "dueOdometer": {
+          "type": "number",
+          "description": "Target odometer reading for distance-based tasks."
+        },
+        "repeatDistance": {
+          "type": "number",
+          "description": "Recurring distance interval for distance-based tasks."
+        },
+        "startDate": {
+          "type": "string",
+          "description": "ISO local date (YYYY-MM-DD) for time-based reminder target."
+        },
+        "repeatInterval": {
+          "type": "integer",
+          "description": "Recurring time interval count."
+        },
+        "repeatUnit": {
+          "type": "string",
+          "enum": ["days", "months", "years"],
+          "description": "Recurring time interval unit."
+        },
+        "updatedAtMillis": {
+          "type": "integer",
+          "description": "Last modification epoch milliseconds for sync merge ordering."
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp set via FieldValue.serverTimestamp() on creation."
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp set via FieldValue.serverTimestamp() on every update."
+        }
+      },
+      "required": [
+        "legacyId",
+        "title",
+        "taskType",
+        "completed",
+        "notes",
+        "loggedAtMillis",
+        "updatedAtMillis",
+        "createdAt",
+        "updatedAt"
+      ]
+    }
+  },
+  "firestore": {
+    "/users/{userId}/preferences/{prefId}": {
+      "schema": { "$ref": "#/entities/VehiclePreferences" },
+      "description": "Per-user vehicle profile and sync preference document."
+    },
+    "/users/{userId}/fuelLogs/{logId}": {
+      "schema": { "$ref": "#/entities/FuelLog" },
+      "description": "Per-user fuel fill-up history."
+    },
+    "/users/{userId}/expenses/{expenseId}": {
+      "schema": { "$ref": "#/entities/Expense" },
+      "description": "Per-user general vehicle expense records."
+    },
+    "/users/{userId}/maintenance/{taskId}": {
+      "schema": { "$ref": "#/entities/MaintenanceTask" },
+      "description": "Per-user recurring distance and time maintenance reminders."
+    }
+  }
+}

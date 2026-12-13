@@ -1,0 +1,230 @@
+{
+  "fuelLogs": [
+    {
+      "odometer": 62306,
+      "pricePaid": 3617,
+      "timestamp": 1783021797950,
+      "notes": "Jio Pazhanthottam",
+      "fuelAdded": 35.3,
+      "id": 30
+    },
+    {
+      "fuelAdded": 34.79,
+      "timestamp": 1783239814571,
+      "odometer": 62868,
+      "pricePaid": 3565.28,
+      "notes": "Jio pulinchode",
+      "id": 31
+    },
+    {
+      "fuelAdded": 5,
+      "timestamp": 1784172718422,
+      "odometer": 63399,
+      "pricePaid": 513.12,
+      "notes": "Partial fill",
+      "id": 32
+    },
+    {
+      "fuelAdded": 32.34,
+      "notes": "Full tank again",
+      "timestamp": 1784210114936,
+      "pricePaid": 3314.2,
+      "odometer": 63419,
+      "id": 33
+    },
+    {
+      "pricePaid": 2254.31,
+      "notes": "MAHE",
+      "fuelAdded": 24.74,
+      "odometer": 63776,
+      "timestamp": 1784370230580,
+      "id": 34
+    },
+    {
+      "fuelAdded": 27.67,
+      "timestamp": 1784466450613,
+      "pricePaid": 2763.95,
+      "odometer": 64321,
+      "notes": "Nayara",
+      "id": 35
+    },
+    {
+      "odometer": 64852,
+      "pricePaid": 3626.77,
+      "fuelAdded": 35.39,
+      "notes": "Jio",
+      "timestamp": 1785420454193,
+      "id": 36
+    },
+    {
+      "odometer": 65430,
+      "fuelAdded": 33.96,
+      "pricePaid": 3480.22,
+      "notes": "Jio Pazhanthottam",
+      "timestamp": 1786072893488,
+      "id": 37
+    },
+    {
+      "odometer": 65978,
+      "fuelAdded": 35.56,
+      "pricePaid": 3651.3,
+      "notes": "Jio odakkali",
+      "timestamp": 1786880508254,
+      "id": 38
+    },
+    {
+      "odometer": 66508,
+      "fuelAdded": 35.78,
+      "pricePaid": 3670.31,
+      "notes": "",
+      "timestamp": 1787754113123,
+      "id": 39
+    },
+    {
+      "odometer": 67081,
+      "fuelAdded": 5,
+      "pricePaid": 512.1,
+      "notes": "indian oil",
+      "timestamp": 1788788830487,
+      "id": 40
+    },
+    {
+      "odometer": 67099,
+      "fuelAdded": 32.85,
+      "pricePaid": 3366.47,
+      "notes": "jio",
+      "timestamp": 1788794052955,
+      "id": 41
+    },
+    {
+      "odometer": 67608,
+      "fuelAdded": 10,
+      "pricePaid": 1024.8,
+      "notes": "Jio 10",
+      "timestamp": 1789627269000,
+      "id": 42
+    },
+    {
+      "odometer": 67774,
+      "fuelAdded": 35.38,
+      "pricePaid": 3811,
+      "notes": "Xtra green",
+      "timestamp": 1789986018244,
+      "id": 43
+    },
+    {
+      "odometer": 68285,
+      "fuelAdded": 35.8,
+      "pricePaid": 3682.62,
+      "notes": "Jio pbvr",
+      "timestamp": 1791020305813,
+      "id": 44
+    },
+    {
+      "odometer": 68812,
+      "fuelAdded": 35.4,
+      "pricePaid": 3733.99,
+      "notes": "Jio PAZHAM",
+      "timestamp": 1791953023307,
+      "id": 45
+    },
+    {
+      "odometer": 69370,
+      "fuelAdded": 10,
+      "pricePaid": 1025.4,
+      "notes": "Ho",
+      "timestamp": 1792679275454,
+      "id": 46
+    },
+    {
+      "odometer": 69495,
+      "fuelAdded": 34.59,
+      "pricePaid": 3648.55,
+      "notes": "Jiobp",
+      "timestamp": 1792838468712,
+      "id": 47
+    },
+    {
+      "odometer": 70064,
+      "fuelAdded": 9.75,
+      "pricePaid": 1000,
+      "notes": "",
+      "timestamp": 1794725830735,
+      "id": 48
+    },
+    {
+      "odometer": 70179,
+      "fuelAdded": 33.12,
+      "pricePaid": 3493.5,
+      "notes": "pazham",
+      "timestamp": 1794787200000,
+      "id": 49
+    },
+    {
+      "odometer": 70714,
+      "fuelAdded": 36.5,
+      "pricePaid": 3850.02,
+      "notes": "Pazham",
+      "timestamp": 1795545000000,
+      "id": 50
+    }
+  ],
+  "expenses": [
+    {
+      "amount": 130,
+      "notes": "Puc",
+      "category": "Other",
+      "timestamp": 1783198198046,
+      "id": 5
+    },
+    {
+      "notes": "Alignment",
+      "category": "Repair",
+      "amount": 4307,
+      "timestamp": 1784709425759,
+      "id": 6
+    }
+  ],
+  "maintenance": [
+    {
+      "completed": false,
+      "dueOdometer": 70000,
+      "notes": "",
+      "title": "Periodic Service",
+      "timestamp": 1783196794235,
+      "taskType": "distance",
+      "repeatDistance": 10000,
+      "id": 7
+    },
+    {
+      "taskType": "time",
+      "notes": "",
+      "timestamp": 1783196880190,
+      "title": "Insurance",
+      "completed": false,
+      "repeatUnit": "years",
+      "repeatInterval": 1,
+      "startDate": "2026-11-20",
+      "id": 8
+    },
+    {
+      "notes": "",
+      "repeatUnit": "years",
+      "timestamp": 1783198144055,
+      "taskType": "time",
+      "title": "PUC",
+      "startDate": "2027-06-26",
+      "repeatInterval": 1,
+      "completed": false,
+      "id": 9
+    }
+  ],
+  "preferences": {
+    "carlog_name": "i20",
+    "carlog_currency": "₹",
+    "carlog_dist_unit": "km",
+    "carlog_fuel_unit": "liters",
+    "carlog_auto_sync": false,
+    "carlog_sync_id": "appusbabu13@gmail.com"
+  }
+}

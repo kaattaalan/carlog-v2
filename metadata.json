@@ -1,0 +1,6 @@
+{
+  "name": "CarLog",
+  "description": "Vehicle fuel logbook, expense ledger, recurring maintenance reminders, JSON backup, and optional cloud sync.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}
